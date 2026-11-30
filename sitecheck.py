@@ -44,7 +44,10 @@ import argparse
 import asyncio
 import json
 import math
+import os
+import random
 import re
+import shutil
 import statistics
 import sys
 import time
@@ -60,11 +63,127 @@ except ImportError:
         "See README.md for OS-specific instructions."
     )
 
+try:
+    import colorama
+    colorama.init()
+    HAS_COLOR = True
+except ImportError:
+    HAS_COLOR = False
+
 BANNER = r"""
 ===============================================================
   SiteTest - load test & WAF/firewall detection for YOUR site
 ===============================================================
 """
+
+
+# --------------------------------------------------------------------------
+# INTRO ANIMATION
+# --------------------------------------------------------------------------
+# A small bit of terminal eye-candy shown before the interactive prompts:
+# letters rain down from the top of the screen and settle into the
+# silhouette of a shield, colored in a yellow -> red gradient. Purely
+# cosmetic; skipped automatically if stdout isn't a real terminal, if
+# colorama isn't installed, or if SITETEST_NO_INTRO is set.
+INTRO_CHARS = "SITETEST"
+
+
+def _build_shield_mask(width, height):
+    """Return a height x width grid of booleans forming a shield silhouette."""
+    mask = [[False] * width for _ in range(height)]
+    center = (width - 1) / 2
+    half_h = height / 2
+    for r in range(height):
+        if r < half_h:
+            hw = width / 2 - 1
+        else:
+            t = (r - half_h) / half_h
+            hw = max(0.0, (width / 2 - 1) * (1 - t))
+        for c in range(width):
+            if abs(c - center) <= hw:
+                mask[r][c] = True
+    return mask
+
+
+def _gradient_color(row, height):
+    """Yellow (top) -> red (bottom) 24-bit ANSI foreground color code."""
+    t = row / max(1, height - 1)
+    r = 255
+    g = int(255 * (1 - t))
+    b = 0
+    return f"\x1b[38;2;{r};{g};{b}m"
+
+
+def play_intro():
+    if os.environ.get("SITETEST_NO_INTRO"):
+        return
+    if not sys.stdout.isatty() or not HAS_COLOR:
+        return
+
+    cols, _ = shutil.get_terminal_size(fallback=(80, 24))
+    width = max(20, min(cols - 10, 46))
+    if width % 2:
+        width -= 1
+    height = width // 3
+
+    mask = _build_shield_mask(width, height)
+    col_ranges = []
+    for c in range(width):
+        rows = [r for r in range(height) if mask[r][c]]
+        col_ranges.append((min(rows), max(rows)) if rows else None)
+
+    center_col = (width - 1) / 2
+    stagger = [
+        int(abs(c - center_col) * 0.8) if col_ranges[c] else 0
+        for c in range(width)
+    ]
+    max_end = max((cr[1] for cr in col_ranges if cr), default=0)
+    total_frames = int(max(stagger) + max_end + 6)
+
+    settled = [[None] * width for _ in range(height)]
+    reset = "\x1b[0m"
+    hide_cursor, show_cursor = "\x1b[?25l", "\x1b[?25h"
+
+    try:
+        sys.stdout.write(hide_cursor)
+        for tick in range(total_frames):
+            lines = []
+            for r in range(height):
+                row_chars = []
+                for c in range(width):
+                    cr = col_ranges[c]
+                    head_row = tick - stagger[c] - 5  # falls in from above the view
+                    if cr and cr[0] <= head_row <= cr[1] and settled[r][c] is None:
+                        pass  # not reached this row yet
+                    if cr and head_row == r and settled[r][c] is None:
+                        ch = random.choice(INTRO_CHARS)
+                        row_chars.append(f"\x1b[38;2;255;255;255m{ch}{reset}")
+                        continue
+                    if settled[r][c] is None and cr and r <= head_row and cr[0] <= r <= cr[1]:
+                        settled[r][c] = random.choice(INTRO_CHARS)
+                    cell = settled[r][c]
+                    if cell:
+                        row_chars.append(f"{_gradient_color(r, height)}{cell}{reset}")
+                    else:
+                        row_chars.append(" ")
+                lines.append("".join(row_chars))
+            frame = "\n".join(lines)
+            sys.stdout.write("\x1b[H\x1b[J")
+            sys.stdout.write(frame + "\n")
+            sys.stdout.flush()
+            time.sleep(0.045)
+
+        title = " SiteTest "
+        pad = max(0, (width - len(title)) // 2)
+        sys.stdout.write(" " * pad + f"\x1b[1m\x1b[38;2;255;120;0m{title}{reset}\n")
+        sys.stdout.flush()
+        time.sleep(0.9)
+        sys.stdout.write("\x1b[H\x1b[J")
+    except KeyboardInterrupt:
+        sys.stdout.write("\x1b[H\x1b[J")
+    finally:
+        sys.stdout.write(show_cursor)
+        sys.stdout.flush()
 
 # Safety ceilings for the fully-automated / non-interactive subcommands.
 # (Interactive mode warns instead of hard-blocking, since a human is
@@ -386,6 +505,7 @@ def report_waf_results(results, baseline_status):
 # INTERACTIVE MODE
 # --------------------------------------------------------------------------
 def interactive_main():
+    play_intro()
     print(BANNER)
     raw_url = input("Enter the URL of the site to test (e.g. example.com): ").strip()
     if not raw_url:

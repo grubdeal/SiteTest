@@ -19,6 +19,7 @@ Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pu
 | Python | **3.9 or newer** (3.11+ recommended) | the script is written in it |
 | pip | ships with Python | to install the one dependency |
 | `aiohttp` package | any current version (installed via pip) | async HTTP requests |
+| `colorama` package (optional) | any current version | colored terminal intro animation on startup (the tool still works fine without it — it just skips the animation) |
 
 - Download Git: **https://git-scm.com/downloads**
 - Download Python: **https://www.python.org/downloads/**
@@ -44,7 +45,7 @@ Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pu
    ```
 6. Install the dependency:
    ```powershell
-   pip install aiohttp
+   pip install aiohttp colorama
    ```
 7. Run the interactive mode:
    ```powershell
@@ -76,7 +77,7 @@ Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pu
    ```
 6. Install the dependency:
    ```bash
-   python3 -m pip install aiohttp
+   python3 -m pip install aiohttp colorama
    ```
 7. Run:
    ```bash
@@ -101,7 +102,7 @@ Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pu
    ```
 3. Install the dependency:
    ```bash
-   pip3 install aiohttp
+   pip3 install aiohttp colorama
    ```
 4. Run:
    ```bash
