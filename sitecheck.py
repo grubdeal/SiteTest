@@ -1,44 +1,13 @@
 #!/usr/bin/env python3
 """
-SiteTest (sitecheck.py) — interactive load-testing & WAF-detection tool
-for a site you own. Works on Linux, Windows and macOS (pure Python).
+SiteTest (sitecheck.py) - load test & WAF/firewall detection for YOUR site.
 
-Run with no arguments for the interactive mode:
+    python3 sitecheck.py                 interactive mode
+    python3 sitecheck.py count <url> --count 500 --concurrency 20
+    python3 sitecheck.py waf   <url>
 
-    python3 sitecheck.py
-
-It will ask you for:
-  1) the URL of the site to test
-  2) confirmation that you own / are authorized to test it
-  3) how many requests to send
-  4) how many requests at once (concurrency)
-  5) an optional delay between requests
-
-...and then, AS IT RUNS, prints one line per request showing exactly
-where the request went and what status code came back, e.g.:
-
-    [   1/500] GET https://example.com/  -> 200 OK        (87 ms)
-    [   2/500] GET https://example.com/  -> 200 OK        (91 ms)
-    [   3/500] GET https://example.com/  -> 503 ERROR      (4021 ms)
-
-At the end it prints a summary (success/error rate, latency
-percentiles) and offers to also run a WAF/firewall detection probe.
-
-For scripted / non-interactive use, two subcommands are also available:
-
-    python3 sitecheck.py count  <url> --count 500 --concurrency 20
-    python3 sitecheck.py waf    <url>
-
-See README.md for installation instructions on Linux / Windows / macOS.
-
-SAFETY
-------
-Sending many requests very fast IS, functionally, a denial-of-service
-test — that's the whole point (checking whether the site/firewall
-holds up under load). Only ever point this at a site you own or are
-explicitly authorized to test. The tool always runs from this single
-machine (no botnet/distributed mode, no IP spoofing) and requires you
-to confirm authorization before it sends a single request.
+See README.md for install instructions (Linux / Windows / macOS).
+Only use against a site you own or are explicitly authorized to test.
 """
 import argparse
 import asyncio
@@ -48,13 +17,12 @@ import os
 import random
 import re
 import shutil
+import ssl
 import statistics
 import sys
 import time
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
-
-import ssl
 
 try:
     import aiohttp
@@ -65,12 +33,6 @@ except ImportError:
         "See README.md for OS-specific instructions."
     )
 
-# Build our own SSL context from certifi's CA bundle instead of relying on
-# the OS/Python install's default trust store. On some Windows (and a few
-# Linux) Python installs, the default store is missing or incomplete, which
-# makes every HTTPS request fail with:
-#   SSLCertVerificationError: unable to get local issuer certificate
-# Falls back to ssl.create_default_context() if certifi isn't installed.
 try:
     import certifi
     SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
@@ -90,20 +52,14 @@ BANNER = r"""
 ===============================================================
 """
 
-
-# --------------------------------------------------------------------------
-# INTRO ANIMATION
-# --------------------------------------------------------------------------
-# A small bit of terminal eye-candy shown before the interactive prompts:
-# letters rain down from the top of the screen and settle into the
-# silhouette of a shield, colored in a yellow -> red gradient. Purely
-# cosmetic; skipped automatically if stdout isn't a real terminal, if
-# colorama isn't installed, or if SITETEST_NO_INTRO is set.
+SAFE_MAX_COUNT = 20000
+SAFE_MAX_CONCURRENCY = 300
+NICKNAME = "grub dealer"
 INTRO_CHARS = "SITETEST"
 
 
+# ---------------------------------------------------------------- INTRO ----
 def _build_shield_mask(width, height):
-    """Return a height x width grid of booleans forming a shield silhouette."""
     mask = [[False] * width for _ in range(height)]
     center = (width - 1) / 2
     half_h = height / 2
@@ -120,12 +76,8 @@ def _build_shield_mask(width, height):
 
 
 def _gradient_color(row, height):
-    """Yellow (top) -> red (bottom) 24-bit ANSI foreground color code."""
     t = row / max(1, height - 1)
-    r = 255
-    g = int(255 * (1 - t))
-    b = 0
-    return f"\x1b[38;2;{r};{g};{b}m"
+    return f"\x1b[38;2;255;{int(255 * (1 - t))};0m"
 
 
 def play_intro():
@@ -147,10 +99,7 @@ def play_intro():
         col_ranges.append((min(rows), max(rows)) if rows else None)
 
     center_col = (width - 1) / 2
-    stagger = [
-        int(abs(c - center_col) * 0.8) if col_ranges[c] else 0
-        for c in range(width)
-    ]
+    stagger = [int(abs(c - center_col) * 0.8) if col_ranges[c] else 0 for c in range(width)]
     max_end = max((cr[1] for cr in col_ranges if cr), default=0)
     total_frames = int(max(stagger) + max_end + 6)
 
@@ -166,9 +115,7 @@ def play_intro():
                 row_chars = []
                 for c in range(width):
                     cr = col_ranges[c]
-                    head_row = tick - stagger[c] - 5  # falls in from above the view
-                    if cr and cr[0] <= head_row <= cr[1] and settled[r][c] is None:
-                        pass  # not reached this row yet
+                    head_row = tick - stagger[c] - 5
                     if cr and head_row == r and settled[r][c] is None:
                         ch = random.choice(INTRO_CHARS)
                         row_chars.append(f"\x1b[38;2;255;255;255m{ch}{reset}")
@@ -176,14 +123,10 @@ def play_intro():
                     if settled[r][c] is None and cr and r <= head_row and cr[0] <= r <= cr[1]:
                         settled[r][c] = random.choice(INTRO_CHARS)
                     cell = settled[r][c]
-                    if cell:
-                        row_chars.append(f"{_gradient_color(r, height)}{cell}{reset}")
-                    else:
-                        row_chars.append(" ")
+                    row_chars.append(f"{_gradient_color(r, height)}{cell}{reset}" if cell else " ")
                 lines.append("".join(row_chars))
-            frame = "\n".join(lines)
             sys.stdout.write("\x1b[H\x1b[J")
-            sys.stdout.write(frame + "\n")
+            sys.stdout.write("\n".join(lines) + "\n")
             sys.stdout.flush()
             time.sleep(0.045)
 
@@ -199,16 +142,8 @@ def play_intro():
         sys.stdout.write(show_cursor)
         sys.stdout.flush()
 
-# Safety ceilings for the fully-automated / non-interactive subcommands.
-# (Interactive mode warns instead of hard-blocking, since a human is
-# actively driving it.)
-SAFE_MAX_COUNT = 20000
-SAFE_MAX_CONCURRENCY = 300
 
-
-# --------------------------------------------------------------------------
-# Authorization gate
-# --------------------------------------------------------------------------
+# ------------------------------------------------------------ AUTH GATE ----
 def confirm_authorization(target: str, yes_flag: bool) -> None:
     host = urlsplit(target).netloc or target
     if yes_flag:
@@ -271,9 +206,7 @@ def ask_yes_no(prompt: str, default_no=True) -> bool:
     return raw in ("y", "yes")
 
 
-# --------------------------------------------------------------------------
-# Shared result types
-# --------------------------------------------------------------------------
+# -------------------------------------------------------------- RESULTS ----
 @dataclass
 class ReqResult:
     ok: bool
@@ -324,14 +257,12 @@ class Stats:
         }
 
 
-# --------------------------------------------------------------------------
-# OUTPUT COLORING
-# --------------------------------------------------------------------------
-_URL_COLOR = "\x1b[38;2;90;160;255m"       # blue
-_GREEN = "\x1b[38;2;70;220;110m"           # 2xx
-_CYAN = "\x1b[38;2;80;200;230m"            # 3xx
-_YELLOW = "\x1b[38;2;255;210;60m"          # 4xx
-_RED = "\x1b[38;2;255;80;80m"              # 5xx / connection error
+# -------------------------------------------------------------- COLORS ----
+_URL_COLOR = "\x1b[38;2;90;160;255m"
+_GREEN = "\x1b[38;2;70;220;110m"
+_CYAN = "\x1b[38;2;80;200;230m"
+_YELLOW = "\x1b[38;2;255;210;60m"
+_RED = "\x1b[38;2;255;80;80m"
 
 
 def _colorize(text, code):
@@ -380,9 +311,7 @@ async def do_request(session, method, url, timeout):
         return ReqResult(ok=False, status=0, latency_ms=(time.monotonic() - start) * 1000, error=str(e))
 
 
-# --------------------------------------------------------------------------
-# COUNT-BASED LOAD TEST (prints every single request as it completes)
-# --------------------------------------------------------------------------
+# ------------------------------------------------------------ LOAD TEST ----
 async def run_load_test_count(url, total, concurrency, delay_ms, timeout_s, method="GET"):
     sem = asyncio.Semaphore(concurrency)
     stats = Stats()
@@ -400,10 +329,7 @@ async def run_load_test_count(url, total, concurrency, delay_ms, timeout_s, meth
                 r = await do_request(session, method, url, timeout)
                 stats.add(r)
                 done += 1
-                if r.status:
-                    tag = f"{r.status} {'OK' if r.ok else 'ERROR'}"
-                else:
-                    tag = f"ERROR: {r.error}"
+                tag = f"{r.status} {'OK' if r.ok else 'ERROR'}" if r.status else f"ERROR: {r.error}"
                 tag_padded = f"{tag:<16}"
                 print(f"[{done:>{width}}/{total}] {method} {color_url(url)} -> {color_status_tag(tag_padded, r.status)} ({r.latency_ms:.0f} ms)")
 
@@ -438,9 +364,7 @@ def print_load_summary(summary):
     print("=" * 63)
 
 
-# --------------------------------------------------------------------------
-# WAF DETECTION MODE
-# --------------------------------------------------------------------------
+# ------------------------------------------------------------- WAF MODE ----
 WAF_PAYLOADS = [
     ("sqli_classic", "' OR '1'='1"),
     ("sqli_union", "1 UNION SELECT NULL,NULL,NULL--"),
@@ -561,12 +485,7 @@ def report_waf_results(results, baseline_status):
     print("=" * 63)
 
 
-# --------------------------------------------------------------------------
-# BRANDING (nickname header + flower-framed menu)
-# --------------------------------------------------------------------------
-NICKNAME = "grub dealer"
-
-
+# -------------------------------------------------------------- BRANDING ----
 def _supports_unicode():
     try:
         "✿".encode(sys.stdout.encoding or "utf-8")
@@ -575,7 +494,7 @@ def _supports_unicode():
         return False
 
 
-FLOWER = "✿" if _supports_unicode() else "*"  # ✿ or ASCII fallback
+FLOWER = "✿" if _supports_unicode() else "*"
 
 
 def _color(code):
@@ -593,17 +512,15 @@ def _term_width(default=60):
 
 def print_nickname_header():
     width = _term_width()
-    text = NICKNAME
-    pad = max(0, (width - len(text)) // 2)
+    pad = max(0, (width - len(NICKNAME)) // 2)
     print()
-    print(" " * pad + _color("\x1b[1m\x1b[38;2;255;170;0m") + text + _c_reset())
+    print(" " * pad + _color("\x1b[1m\x1b[38;2;255;170;0m") + NICKNAME + _c_reset())
     print()
 
 
 def _flower_line(width):
     unit = f" {FLOWER} "
-    line = (unit * (width // len(unit) + 1))[:width]
-    return line
+    return (unit * (width // len(unit) + 1))[:width]
 
 
 def print_menu_top():
@@ -626,9 +543,7 @@ def print_menu_bottom():
     print()
 
 
-# --------------------------------------------------------------------------
-# INTERACTIVE MODE
-# --------------------------------------------------------------------------
+# ------------------------------------------------------------ INTERACTIVE ----
 def interactive_main():
     print_nickname_header()
     play_intro()
@@ -670,9 +585,7 @@ def interactive_main():
         report_waf_results(results, results[0][1].status)
 
 
-# --------------------------------------------------------------------------
-# NON-INTERACTIVE CLI (for scripts / CI)
-# --------------------------------------------------------------------------
+# ----------------------------------------------------------- CLI (scripts) --
 def build_parser():
     p = argparse.ArgumentParser(prog="sitecheck.py", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
