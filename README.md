@@ -30,6 +30,7 @@ Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pu
 | pip | ships with Python | to install the one dependency |
 | `aiohttp` package | any current version (installed via pip) | async HTTP requests |
 | `colorama` package (optional) | any current version | colored terminal intro animation on startup (the tool still works fine without it — it just skips the animation) |
+| `certifi` package (optional) | any current version | provides an up-to-date CA certificate bundle so HTTPS works even if your Python install's own trust store is missing/outdated (common on some Windows setups); falls back to the system store if not installed |
 
 - Download Git: **https://git-scm.com/downloads**
 - Download Python: **https://www.python.org/downloads/**
@@ -55,7 +56,7 @@ Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pu
    ```
 6. Install the dependency:
    ```powershell
-   pip install aiohttp colorama
+   pip install aiohttp colorama certifi
    ```
 7. Run the interactive mode:
    ```powershell
@@ -87,7 +88,7 @@ Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pu
    ```
 6. Install the dependency:
    ```bash
-   python3 -m pip install aiohttp colorama
+   python3 -m pip install aiohttp colorama certifi
    ```
 7. Run:
    ```bash
@@ -112,7 +113,7 @@ Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pu
    ```
 3. Install the dependency:
    ```bash
-   pip3 install aiohttp colorama
+   pip3 install aiohttp colorama certifi
    ```
 4. Run:
    ```bash

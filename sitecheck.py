@@ -54,6 +54,8 @@ import time
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+import ssl
+
 try:
     import aiohttp
 except ImportError:
@@ -62,6 +64,18 @@ except ImportError:
         "Install it with:  pip install aiohttp   (or: pip3 install aiohttp)\n"
         "See README.md for OS-specific instructions."
     )
+
+# Build our own SSL context from certifi's CA bundle instead of relying on
+# the OS/Python install's default trust store. On some Windows (and a few
+# Linux) Python installs, the default store is missing or incomplete, which
+# makes every HTTPS request fail with:
+#   SSLCertVerificationError: unable to get local issuer certificate
+# Falls back to ssl.create_default_context() if certifi isn't installed.
+try:
+    import certifi
+    SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    SSL_CONTEXT = ssl.create_default_context()
 
 try:
     import colorama
@@ -330,7 +344,7 @@ async def run_load_test_count(url, total, concurrency, delay_ms, timeout_s, meth
     sem = asyncio.Semaphore(concurrency)
     stats = Stats()
     timeout = aiohttp.ClientTimeout(total=timeout_s)
-    connector = aiohttp.TCPConnector(limit=concurrency + 5)
+    connector = aiohttp.TCPConnector(limit=concurrency + 5, ssl=SSL_CONTEXT)
     done = 0
     width = len(str(total))
 
@@ -412,7 +426,8 @@ SUSPICIOUS_HEADERS = [
 async def waf_probe(url, timeout_s, delay_s):
     timeout = aiohttp.ClientTimeout(total=timeout_s)
     results = []
-    async with aiohttp.ClientSession(timeout=timeout) as session:
+    connector = aiohttp.TCPConnector(ssl=SSL_CONTEXT)
+    async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
         base = await do_request(session, "GET", url, timeout)
         results.append(("baseline_clean_request", base))
         print(f"  baseline               -> {base.status or ('ERR:' + base.error)}")
