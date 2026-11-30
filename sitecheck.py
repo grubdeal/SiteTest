@@ -502,11 +502,79 @@ def report_waf_results(results, baseline_status):
 
 
 # --------------------------------------------------------------------------
+# BRANDING (nickname header + flower-framed menu)
+# --------------------------------------------------------------------------
+NICKNAME = "grub dealer"
+
+
+def _supports_unicode():
+    try:
+        "✿".encode(sys.stdout.encoding or "utf-8")
+        return True
+    except Exception:
+        return False
+
+
+FLOWER = "✿" if _supports_unicode() else "*"  # ✿ or ASCII fallback
+
+
+def _color(code):
+    return code if HAS_COLOR else ""
+
+
+def _c_reset():
+    return "\x1b[0m" if HAS_COLOR else ""
+
+
+def _term_width(default=60):
+    cols, _ = shutil.get_terminal_size(fallback=(default, 24))
+    return min(cols, default)
+
+
+def print_nickname_header():
+    width = _term_width()
+    text = NICKNAME
+    pad = max(0, (width - len(text)) // 2)
+    print()
+    print(" " * pad + _color("\x1b[1m\x1b[38;2;255;170;0m") + text + _c_reset())
+    print()
+
+
+def _flower_line(width):
+    unit = f" {FLOWER} "
+    line = (unit * (width // len(unit) + 1))[:width]
+    return line
+
+
+def print_menu_top():
+    width = _term_width()
+    print(_color("\x1b[38;2;255;120;60m") + _flower_line(width) + _c_reset())
+    title = "SiteTest"
+    pad = max(0, (width - len(title)) // 2)
+    print(" " * pad + _color("\x1b[1m") + title + _c_reset())
+    print(_color("\x1b[38;2;255;120;60m") + _flower_line(width) + _c_reset())
+    print()
+
+
+def print_menu_bottom():
+    width = _term_width()
+    print()
+    print(_color("\x1b[38;2;255;120;60m") + _flower_line(width) + _c_reset())
+    pad = max(0, (width - len(NICKNAME)) // 2)
+    print(" " * pad + _color("\x1b[38;2;255;170;0m") + NICKNAME + _c_reset())
+    print(_color("\x1b[38;2;255;120;60m") + _flower_line(width) + _c_reset())
+    print()
+
+
+# --------------------------------------------------------------------------
 # INTERACTIVE MODE
 # --------------------------------------------------------------------------
 def interactive_main():
+    print_nickname_header()
     play_intro()
     print(BANNER)
+
+    print_menu_top()
     raw_url = input("Enter the URL of the site to test (e.g. example.com): ").strip()
     if not raw_url:
         sys.exit("No URL given - exiting.")
@@ -525,6 +593,7 @@ def interactive_main():
 
     delay_ms = ask_float("Delay between requests in milliseconds", 0)
     timeout_s = ask_float("Timeout for a single request in seconds", 10)
+    print_menu_bottom()
 
     print(f"\n[+] Sending {total} requests to {url} (concurrency={concurrency})...\n")
     try:
