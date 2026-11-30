@@ -62,7 +62,7 @@ except ImportError:
 
 BANNER = r"""
 ===============================================================
-  SiteTest — load test & WAF/firewall detection for YOUR site
+  SiteTest - load test & WAF/firewall detection for YOUR site
 ===============================================================
 """
 
@@ -94,7 +94,7 @@ def confirm_authorization(target: str, yes_flag: bool) -> None:
     except EOFError:
         answer = ""
     if answer != f"I OWN {host}":
-        sys.exit("Confirmation not given — aborting, no traffic sent.")
+        sys.exit("Confirmation not given - aborting, no traffic sent.")
 
 
 def normalize_url(raw: str) -> str:
@@ -106,36 +106,36 @@ def normalize_url(raw: str) -> str:
 
 def ask_int(prompt: str, default: int) -> int:
     while True:
-        raw = input(f"{prompt} [по умолчанию {default}]: ").strip()
+        raw = input(f"{prompt} [default {default}]: ").strip()
         if raw == "":
             return default
         try:
             v = int(raw)
             if v <= 0:
-                print("Нужно целое положительное число.")
+                print("Please enter a positive integer.")
                 continue
             return v
         except ValueError:
-            print("Нужно целое число.")
+            print("Please enter an integer.")
 
 
 def ask_float(prompt: str, default: float) -> float:
     while True:
-        raw = input(f"{prompt} [по умолчанию {default}]: ").strip()
+        raw = input(f"{prompt} [default {default}]: ").strip()
         if raw == "":
             return default
         try:
             return float(raw)
         except ValueError:
-            print("Нужно число.")
+            print("Please enter a number.")
 
 
 def ask_yes_no(prompt: str, default_no=True) -> bool:
-    suffix = "[да/нет, по умолчанию нет]" if default_no else "[да/нет, по умолчанию да]"
+    suffix = "[y/n, default: n]" if default_no else "[y/n, default: y]"
     raw = input(f"{prompt} {suffix}: ").strip().lower()
     if raw == "":
         return not default_no
-    return raw in ("д", "да", "y", "yes")
+    return raw in ("y", "yes")
 
 
 # --------------------------------------------------------------------------
@@ -242,22 +242,22 @@ async def run_load_test_count(url, total, concurrency, delay_ms, timeout_s, meth
 
 def print_load_summary(summary):
     print("\n" + "=" * 63)
-    print(" SUMMARY / ИТОГИ")
+    print(" SUMMARY")
     print("=" * 63)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     print("-" * 63)
     if summary.get("count", 0) == 0:
-        print("Ни один запрос не выполнен — проверьте URL/сеть/таймаут.")
+        print("No requests completed - check the URL / network / timeout.")
         return
     err = summary["error_rate_pct"]
     if err < 1:
-        print(f"РЕЗУЛЬТАТ: сайт выдержал нагрузку хорошо (ошибок {err}%).")
+        print(f"RESULT: the site handled the load well (error rate {err}%).")
     elif err < 10:
-        print(f"РЕЗУЛЬТАТ: лёгкая деградация под нагрузкой (ошибок {err}%). "
-              "Смотрите p95/p99 latency выше.")
+        print(f"RESULT: minor degradation under load (error rate {err}%). "
+              "Check the p95/p99 latency above for slowdowns.")
     else:
-        print(f"РЕЗУЛЬТАТ: сайт не выдержал нагрузку хорошо (ошибок {err}%). "
-              "Стоит рассмотреть масштабирование/кэш/CDN/лимиты на edge.")
+        print(f"RESULT: the site struggled under this load (error rate {err}%). "
+              "Consider scaling resources, caching/CDN, or edge rate-limiting.")
     print("=" * 63)
 
 
@@ -346,7 +346,7 @@ def report_waf_results(results, baseline_status):
             continue
         total += 1
         if r.status == 0:
-            verdict = f"NO RESPONSE ({r.error}) — possibly blocked at network/WAF layer"
+            verdict = f"NO RESPONSE ({r.error}) - possibly blocked at network/WAF layer"
             blocked_count += 1
         elif r.status in blocked_codes and r.status != baseline_status:
             verdict = "BLOCKED by WAF/firewall"
@@ -354,7 +354,7 @@ def report_waf_results(results, baseline_status):
         elif r.status == baseline_status:
             verdict = "passed through (same as baseline)"
         else:
-            verdict = f"different response (status {r.status}) — investigate"
+            verdict = f"different response (status {r.status}) - investigate"
         print(f" {name:<28} {r.status!s:<8} {verdict}")
 
     for name, burst in results:
@@ -362,7 +362,7 @@ def report_waf_results(results, baseline_status):
             codes = {}
             for r in burst:
                 codes[r.status] = codes.get(r.status, 0) + 1
-            print(f"\n Burst of 20 concurrent requests — status distribution: {codes}")
+            print(f"\n Burst of 20 concurrent requests - status distribution: {codes}")
             if 429 in codes or 503 in codes:
                 print("   -> rate limiting appears active.")
             else:
@@ -387,36 +387,36 @@ def report_waf_results(results, baseline_status):
 # --------------------------------------------------------------------------
 def interactive_main():
     print(BANNER)
-    raw_url = input("Введите URL сайта для проверки (например example.com): ").strip()
+    raw_url = input("Enter the URL of the site to test (e.g. example.com): ").strip()
     if not raw_url:
-        sys.exit("URL не указан — выход.")
+        sys.exit("No URL given - exiting.")
     url = normalize_url(raw_url)
-    print(f"-> проверяемый адрес: {url}\n")
+    print(f"-> target: {url}\n")
 
     confirm_authorization(url, yes_flag=False)
 
-    total = ask_int("Сколько запросов отправить", 100)
-    concurrency = ask_int("Сколько запросов одновременно (concurrency)", 10)
+    total = ask_int("How many requests should be sent", 100)
+    concurrency = ask_int("How many requests in parallel (concurrency)", 10)
 
     if total > 5000 or concurrency > 200:
-        print("\n[!] Это довольно большая нагрузка.")
-        if not ask_yes_no(f"Точно отправить {total} запросов с concurrency={concurrency}?", default_no=True):
-            sys.exit("Отменено пользователем.")
+        print("\n[!] This is a fairly heavy load.")
+        if not ask_yes_no(f"Really send {total} requests with concurrency={concurrency}?", default_no=True):
+            sys.exit("Cancelled by user.")
 
-    delay_ms = ask_float("Задержка между запросами в миллисекундах", 0)
-    timeout_s = ask_float("Таймаут одного запроса в секундах", 10)
+    delay_ms = ask_float("Delay between requests in milliseconds", 0)
+    timeout_s = ask_float("Timeout for a single request in seconds", 10)
 
-    print(f"\n[+] Отправляю {total} запросов на {url} (concurrency={concurrency})...\n")
+    print(f"\n[+] Sending {total} requests to {url} (concurrency={concurrency})...\n")
     try:
         stats = asyncio.run(run_load_test_count(url, total, concurrency, delay_ms, timeout_s))
     except KeyboardInterrupt:
-        print("\n[!] Прервано пользователем (Ctrl+C).")
+        print("\n[!] Interrupted by user (Ctrl+C).")
         return
 
     print_load_summary(stats.summary())
 
-    if ask_yes_no("\nЗапустить также проверку WAF/firewall (безопасные сигнатурные запросы)?", default_no=True):
-        print(f"\n[+] Проверка WAF для {url} ...\n")
+    if ask_yes_no("\nAlso run a WAF/firewall detection probe (safe signature requests)?", default_no=True):
+        print(f"\n[+] Running WAF probe against {url} ...\n")
         results = asyncio.run(waf_probe(url, timeout_s, 0.3))
         report_waf_results(results, results[0][1].status)
 

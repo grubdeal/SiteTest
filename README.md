@@ -1,151 +1,163 @@
 # SiteTest
 
-Инструмент для проверки **собственного** сайта:
+A tool for testing **your own** site:
 
-1. **Нагрузочный тест** — отправляет заданное количество запросов и печатает по ходу выполнения, куда ушёл каждый запрос и какой код ответа вернулся (200, 404, 503, таймаут и т.д.), а в конце — сводку (процент ошибок, задержки p50/p90/p95/p99).
-2. **Проверка WAF/firewall** — отправляет набор безопасных "сигнатурных" запросов (похожих на SQLi/XSS/path traversal и т.п., без реальной эксплуатации) и показывает, блокирует ли их firewall.
+1. **Load test** — sends a chosen number of requests and, as it runs, prints exactly where each request went and what status code came back (200, 404, 503, timeout, etc.), then a summary at the end (error rate, p50/p90/p95/p99 latency).
+2. **WAF/firewall detection** — sends a set of safe "signature" requests (resembling SQLi/XSS/path traversal, etc., without any real exploitation) and shows whether your firewall blocks them.
 
-Работает одинаково на **Windows**, **macOS** и **Linux** — это один файл на чистом Python, без компиляции.
+Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pure-Python file, nothing to compile.
 
-> ⚠️ **Важно.** Отправка большого количества запросов — это, по сути, нагрузочная атака (DoS-подобная нагрузка), даже если цель — проверка, а не вред. Используйте инструмент **только против сайтов, которыми вы владеете или на тестирование которых у вас есть явное разрешение**. Перед отправкой трафика программа всегда спрашивает подтверждение владения сайтом.
+> ⚠️ **Important.** Sending a large number of requests is, by nature, a denial-of-service style load, even when the goal is testing rather than harm. Only use this tool **against sites you own, or that you have explicit permission to test**. Before sending any traffic, the program always asks you to confirm you own the target.
 
 ---
 
-## Что нужно установить
+## What you need to install
 
-| Компонент | Версия | Зачем |
+| Component | Version | Why |
 |---|---|---|
-| Python | **3.9 или новее** (рекомендуется 3.11+) | на нём написан скрипт |
-| pip | идёт вместе с Python | для установки зависимости |
-| пакет `aiohttp` | любая актуальная версия (ставится через pip) | асинхронные HTTP-запросы |
+| Git | any recent version | to clone this repository |
+| Python | **3.9 or newer** (3.11+ recommended) | the script is written in it |
+| pip | ships with Python | to install the one dependency |
+| `aiohttp` package | any current version (installed via pip) | async HTTP requests |
 
-Скачать Python можно с официального сайта: **https://www.python.org/downloads/**
+- Download Git: **https://git-scm.com/downloads**
+- Download Python: **https://www.python.org/downloads/**
 
 ---
 
-## Установка и запуск по ОС
+## Install & run, by OS
 
 ### 🪟 Windows
 
-1. Скачайте установщик Python с [python.org/downloads](https://www.python.org/downloads/) (версия 3.11 или новее, 64-bit).
-2. Запустите установщик. **Обязательно поставьте галочку "Add python.exe to PATH"** на первом экране установки.
-3. Откройте **PowerShell** или **Командную строку (cmd)**: `Win + R` → введите `powershell` → Enter.
-4. Проверьте, что Python установился:
+1. Install Git for Windows from [git-scm.com/downloads](https://git-scm.com/downloads) (default options are fine).
+2. Install Python from [python.org/downloads](https://www.python.org/downloads/) (version 3.11 or newer, 64-bit). **Make sure to check "Add python.exe to PATH"** on the first screen of the installer.
+3. Open **PowerShell** or **Command Prompt**: `Win + R` → type `powershell` → Enter.
+4. Check both are installed:
    ```powershell
+   git --version
    python --version
    ```
-   Должно показать что-то вроде `Python 3.11.x`.
-5. Перейдите в папку, куда скачали `sitecheck.py` (например, `Downloads`):
+5. Clone this repository and go into it:
    ```powershell
-   cd $HOME\Downloads
+   git clone https://github.com/grubdeal/SiteTest.git
+   cd SiteTest
    ```
-6. Установите зависимость:
+6. Install the dependency:
    ```powershell
    pip install aiohttp
    ```
-7. Запустите интерактивный режим:
+7. Run the interactive mode:
    ```powershell
    python sitecheck.py
    ```
 
 ### 🍎 macOS
 
-1. На современных Mac часто уже есть Python 3, но версия может быть старой/отсутствовать. Самый простой способ поставить актуальный Python — через [Homebrew](https://brew.sh/):
+1. Install Git — it usually comes with the Xcode Command Line Tools:
+   ```bash
+   xcode-select --install
+   ```
+   Or via [Homebrew](https://brew.sh/): `brew install git`
+2. Install a current Python 3. The system Python on macOS can be missing or outdated, so use [Homebrew](https://brew.sh/):
    ```bash
    brew install python3
    ```
-   Либо скачайте установщик с [python.org/downloads/macos](https://www.python.org/downloads/macos/) (3.11+).
-2. Откройте **Terminal** (Cmd + Space → "Terminal").
-3. Проверьте версию:
+   or download an installer from [python.org/downloads/macos](https://www.python.org/downloads/macos/) (3.11+).
+3. Open **Terminal** (Cmd + Space → "Terminal").
+4. Check versions:
    ```bash
+   git --version
    python3 --version
    ```
-4. Перейдите в папку со скриптом:
+5. Clone this repository and go into it:
    ```bash
-   cd ~/Downloads
+   git clone https://github.com/grubdeal/SiteTest.git
+   cd SiteTest
    ```
-5. Установите зависимость:
+6. Install the dependency:
    ```bash
    python3 -m pip install aiohttp
    ```
-6. Запустите:
+7. Run:
    ```bash
    python3 sitecheck.py
    ```
 
 ### 🐧 Linux
 
-1. Python 3 почти всегда уже установлен. Проверьте версию:
+1. Git and Python 3 are usually already installed. Check:
    ```bash
+   git --version
    python3 --version
    ```
-   Если версия ниже 3.9 или Python не найден — установите:
-   - Debian/Ubuntu: `sudo apt update && sudo apt install python3 python3-pip`
-   - Fedora: `sudo dnf install python3 python3-pip`
-   - Arch: `sudo pacman -S python python-pip`
-2. Перейдите в папку со скриптом:
+   If either is missing, or Python is older than 3.9, install them:
+   - Debian/Ubuntu: `sudo apt update && sudo apt install git python3 python3-pip`
+   - Fedora: `sudo dnf install git python3 python3-pip`
+   - Arch: `sudo pacman -S git python python-pip`
+2. Clone this repository and go into it:
    ```bash
-   cd ~/Downloads
+   git clone https://github.com/grubdeal/SiteTest.git
+   cd SiteTest
    ```
-3. Установите зависимость:
+3. Install the dependency:
    ```bash
    pip3 install aiohttp
    ```
-4. Запустите:
+4. Run:
    ```bash
    python3 sitecheck.py
    ```
 
 ---
 
-## Как пользоваться (интерактивный режим)
+## How to use it (interactive mode)
 
-Просто запустите `python sitecheck.py` (Windows) или `python3 sitecheck.py` (macOS/Linux) без аргументов — программа сама всё спросит по шагам:
+Just run `python sitecheck.py` (Windows) or `python3 sitecheck.py` (macOS/Linux) with no arguments — the program walks you through everything step by step:
 
 ```
-Введите URL сайта для проверки (например example.com): mysite.ru
+Enter the URL of the site to test (e.g. example.com): mysite.com
 ...
-Type exactly "I OWN mysite.ru" to continue: I OWN mysite.ru
-Сколько запросов отправить [по умолчанию 100]: 500
-Сколько запросов одновременно (concurrency) [по умолчанию 10]: 20
-Задержка между запросами в миллисекундах [по умолчанию 0]:
-Таймаут одного запроса в секундах [по умолчанию 10]:
+Type exactly "I OWN mysite.com" to continue: I OWN mysite.com
+How many requests should be sent [default 100]: 500
+How many requests in parallel (concurrency) [default 10]: 20
+Delay between requests in milliseconds [default 0]:
+Timeout for a single request in seconds [default 10]:
 
-[+] Отправляю 500 запросов на https://mysite.ru (concurrency=20)...
+[+] Sending 500 requests to https://mysite.com (concurrency=20)...
 
-[  1/500] GET https://mysite.ru -> 200 OK           (142 ms)
-[  2/500] GET https://mysite.ru -> 200 OK           (138 ms)
-[  3/500] GET https://mysite.ru -> 503 ERROR        (89 ms)
+[  1/500] GET https://mysite.com -> 200 OK           (142 ms)
+[  2/500] GET https://mysite.com -> 200 OK           (138 ms)
+[  3/500] GET https://mysite.com -> 503 ERROR        (89 ms)
 ...
 ```
 
-После завершения загрузки программа покажет сводку и предложит дополнительно запустить проверку WAF/firewall.
+When the run finishes, the program prints a summary and offers to also run a WAF/firewall detection probe.
 
-### Что означает каждый вопрос
+### What each question means
 
-- **URL** — адрес сайта (можно без `https://`, допишется автоматически).
-- **Подтверждение владения** — нужно ввести ровно `I OWN <host>`, это защита от случайного/злонамеренного использования против чужого сайта.
-- **Сколько запросов отправить** — общее количество запросов за весь тест.
-- **Concurrency** — сколько запросов идёт одновременно (параллельно). Больше — выше нагрузка на сайт.
-- **Задержка между запросами (мс)** — пауза перед каждым запросом (0 = без паузы, максимальная скорость).
-- **Таймаут (сек)** — сколько ждать ответа от сервера перед тем, как считать запрос неудавшимся.
+- **URL** — the site's address (you can omit `https://`, it's added automatically).
+- **Authorization confirmation** — you must type exactly `I OWN <host>`; this guards against accidental or malicious use against a site you don't own.
+- **How many requests should be sent** — the total number of requests for the whole run.
+- **Concurrency** — how many requests are in flight at once. Higher = heavier load on the target.
+- **Delay between requests (ms)** — a pause before each request (0 = no pause, maximum speed).
+- **Timeout (seconds)** — how long to wait for a response before counting a request as failed.
 
 ---
 
-## Неинтерактивный режим (для скриптов/CI)
+## Non-interactive mode (for scripts/CI)
 
 ```bash
-# Отправить ровно 500 запросов, 20 одновременно, без вопросов (--yes-i-own-this)
-python3 sitecheck.py count https://mysite.ru --count 500 --concurrency 20 --yes-i-own-this
+# Send exactly 500 requests, 20 at a time, no prompts (--yes-i-own-this)
+python3 sitecheck.py count https://mysite.com --count 500 --concurrency 20 --yes-i-own-this
 
-# Проверка WAF
-python3 sitecheck.py waf https://mysite.ru --yes-i-own-this
+# WAF detection probe
+python3 sitecheck.py waf https://mysite.com --yes-i-own-this
 
-# Сохранить результат в JSON
-python3 sitecheck.py count https://mysite.ru --count 200 --yes-i-own-this --json results.json
+# Save results to JSON
+python3 sitecheck.py count https://mysite.com --count 200 --yes-i-own-this --json results.json
 ```
 
-Полный список опций:
+Full option list:
 ```bash
 python3 sitecheck.py count --help
 python3 sitecheck.py waf --help
@@ -153,14 +165,14 @@ python3 sitecheck.py waf --help
 
 ---
 
-## Ограничения безопасности
+## Safety limits
 
-- Инструмент всегда шлёт трафик **только с той машины, на которой запущен** — без распределённого режима, без подмены IP, без ботнета.
-- В неинтерактивном режиме (`count`) встроены потолки: не больше 20000 запросов и concurrency не больше 300 без флага `--force`.
-- Перед первой отправкой трафика всегда требуется подтверждение (кроме явного `--yes-i-own-this` для автоматизации, которую вы сами контролируете).
+- The tool only ever sends traffic **from the machine it runs on** — no distributed mode, no IP spoofing, no botnet.
+- The non-interactive `count` mode has built-in ceilings: no more than 20000 requests and concurrency no higher than 300 without `--force`.
+- Before sending any traffic, the tool always requires confirmation (unless you explicitly pass `--yes-i-own-this` for automation you control).
 
-Используйте ответственно и только на своей инфраструктуре.
+## Disclaimer
 
-## Отказ от ответственности
+This tool is built for testing your own sites/infrastructure, or for testing with the explicit permission of the owner (e.g. under a pentest engagement). Each user is fully responsible for their own actions when using this tool, including complying with applicable law and obtaining any necessary authorization before running a test. Using this tool against systems you do not own and are not authorized to test is illegal in most jurisdictions and is solely the responsibility of whoever does it. The author does not control, and is not responsible for, how this tool is used by third parties after publication.
 
-Этот инструмент создан для проверки собственных сайтов/инфраструктуры и для тестирования по явному разрешению владельца (например, в рамках pentest-соглашения). Каждый пользователь несёт полную ответственность за свои действия при использовании данного инструмента, включая соблюдение применимого законодательства и получение необходимых разрешений перед запуском проверки. Использование инструмента против систем, которыми вы не владеете и на тестирование которых не имеете разрешения, является незаконным в большинстве юрисдикций и лежит исключительно на ответственности того, кто это делает. Автор не контролирует и не несёт ответственности за то, как инструмент используется третьими лицами после его публикации.
+Use responsibly, and only against your own infrastructure.
