@@ -324,6 +324,49 @@ class Stats:
         }
 
 
+# --------------------------------------------------------------------------
+# OUTPUT COLORING
+# --------------------------------------------------------------------------
+_URL_COLOR = "\x1b[38;2;90;160;255m"       # blue
+_GREEN = "\x1b[38;2;70;220;110m"           # 2xx
+_CYAN = "\x1b[38;2;80;200;230m"            # 3xx
+_YELLOW = "\x1b[38;2;255;210;60m"          # 4xx
+_RED = "\x1b[38;2;255;80;80m"              # 5xx / connection error
+
+
+def _colorize(text, code):
+    if not HAS_COLOR or not code:
+        return text
+    return f"{code}{text}\x1b[0m"
+
+
+def status_color_code(status):
+    if status == 0:
+        return _RED
+    if 200 <= status < 300:
+        return _GREEN
+    if 300 <= status < 400:
+        return _CYAN
+    if 400 <= status < 500:
+        return _YELLOW
+    if 500 <= status < 600:
+        return _RED
+    return ""
+
+
+def color_url(url):
+    return _colorize(url, _URL_COLOR)
+
+
+def color_status_tag(tag, status):
+    return _colorize(tag, status_color_code(status))
+
+
+def fmt_status(r):
+    text = str(r.status) if r.status else ("ERR:" + r.error)
+    return color_status_tag(text, r.status)
+
+
 async def do_request(session, method, url, timeout):
     start = time.monotonic()
     try:
@@ -361,7 +404,8 @@ async def run_load_test_count(url, total, concurrency, delay_ms, timeout_s, meth
                     tag = f"{r.status} {'OK' if r.ok else 'ERROR'}"
                 else:
                     tag = f"ERROR: {r.error}"
-                print(f"[{done:>{width}}/{total}] {method} {url} -> {tag:<16} ({r.latency_ms:.0f} ms)")
+                tag_padded = f"{tag:<16}"
+                print(f"[{done:>{width}}/{total}] {method} {color_url(url)} -> {color_status_tag(tag_padded, r.status)} ({r.latency_ms:.0f} ms)")
 
         tasks = [asyncio.create_task(worker(i)) for i in range(total)]
         try:
@@ -430,7 +474,7 @@ async def waf_probe(url, timeout_s, delay_s):
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
         base = await do_request(session, "GET", url, timeout)
         results.append(("baseline_clean_request", base))
-        print(f"  baseline               -> {base.status or ('ERR:' + base.error)}")
+        print(f"  baseline               -> {fmt_status(base)}")
         await asyncio.sleep(delay_s)
 
         sep = "&" if "?" in url else "?"
@@ -439,7 +483,7 @@ async def waf_probe(url, timeout_s, delay_s):
             r = await do_request(session, "GET", test_url, timeout)
             r.label = name
             results.append((name, r))
-            print(f"  {name:<22} -> {r.status or ('ERR:' + r.error)}")
+            print(f"  {name:<22} -> {fmt_status(r)}")
             await asyncio.sleep(delay_s)
 
         for header_name, header_val in SUSPICIOUS_HEADERS:
@@ -454,7 +498,7 @@ async def waf_probe(url, timeout_s, delay_s):
                 r = ReqResult(ok=False, status=0, latency_ms=(time.monotonic() - start) * 1000,
                               error=str(e), label=f"header_{header_name}")
             results.append((f"header_{header_name}", r))
-            print(f"  header_{header_name:<15} -> {r.status or ('ERR:' + r.error)}")
+            print(f"  header_{header_name:<15} -> {fmt_status(r)}")
             await asyncio.sleep(delay_s)
 
         burst_results = await asyncio.gather(
@@ -489,7 +533,8 @@ def report_waf_results(results, baseline_status):
             verdict = "passed through (same as baseline)"
         else:
             verdict = f"different response (status {r.status}) - investigate"
-        print(f" {name:<28} {r.status!s:<8} {verdict}")
+        status_padded = f"{r.status!s:<8}"
+        print(f" {name:<28} {color_status_tag(status_padded, r.status)} {verdict}")
 
     for name, burst in results:
         if name == "burst_20_concurrent":

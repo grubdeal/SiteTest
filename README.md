@@ -17,6 +17,10 @@ Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pu
 |---|---|
 | ![Load test](screenshots/load-test.png) | ![WAF check](screenshots/waf-check.png) |
 
+Status codes and URLs are color-coded in the live output (blue URL, green 2xx, cyan 3xx, yellow 4xx, red 5xx/connection errors):
+
+![Colored status codes](screenshots/colored-output.png)
+
 > ⚠️ **Important.** Sending a large number of requests is, by nature, a denial-of-service style load, even when the goal is testing rather than harm. Only use this tool **against sites you own, or that you have explicit permission to test**. Before sending any traffic, the program always asks you to confirm you own the target.
 
 ---
