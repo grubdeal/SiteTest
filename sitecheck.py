@@ -59,25 +59,62 @@ INTRO_CHARS = "SITETEST"
 
 
 # ---------------------------------------------------------------- INTRO ----
-def _build_shield_mask(width, height):
-    mask = [[False] * width for _ in range(height)]
-    center = (width - 1) / 2
-    half_h = height / 2
+LILY_ANGLES = [math.radians(a) for a in (15, 75, 135, 195, 255, 315)]
+
+
+def _ang_dist(a, b):
+    return abs(((a - b) + math.pi) % (2 * math.pi) - math.pi)
+
+
+def _lily_radius_fraction(dx, dy, max_r):
+    radius = math.hypot(dx, dy)
+    theta = math.atan2(dy, dx)
+    curl = 0.35 * (min(radius, max_r) / max_r) ** 1.6
+    theta_c = theta - curl
+    d = min(_ang_dist(theta_c, a) for a in LILY_ANGLES)
+    petal_r = max_r * 0.80 * math.exp(-((d / 0.19) ** 2))
+    petal_r = max(petal_r, max_r * 0.05)
+    stamen_r = max_r * 1.0 * math.exp(-((d / 0.035) ** 2))
+    total_r = max(petal_r, stamen_r)
+    return radius / total_r if total_r > 0 else 999.0
+
+
+def _build_lily_field(width, height):
+    cx = (width - 1) / 2
+    cy = (height - 1) / 2
+    max_r = width / 2 - 1
+    field = [[0.0] * width for _ in range(height)]
     for r in range(height):
-        if r < half_h:
-            hw = width / 2 - 1
-        else:
-            t = (r - half_h) / half_h
-            hw = max(0.0, (width / 2 - 1) * (1 - t))
         for c in range(width):
-            if abs(c - center) <= hw:
-                mask[r][c] = True
-    return mask
+            dx = c - cx
+            dy = (r - cy) * 2.0
+            field[r][c] = _lily_radius_fraction(dx, dy, max_r)
+    return field
 
 
-def _gradient_color(row, height):
-    t = row / max(1, height - 1)
-    return f"\x1b[38;2;255;{int(255 * (1 - t))};0m"
+def _lily_color(t):
+    t = max(0.0, min(1.0, t))
+    if t < 0.15:
+        local = t / 0.15
+        return f"\x1b[38;2;255;{int(110 * (1 - local))};{int(110 * (1 - local))}m"
+    local = (t - 0.15) / 0.85
+    return f"\x1b[38;2;{int(255 - 150 * local)};0;0m"
+
+
+def _build_tendrils(width, height, count=14, steps=20):
+    cx, cy = width // 2, height // 2
+    cells = set()
+    for _ in range(count):
+        x, y = float(cx), float(cy)
+        angle = random.uniform(0, 2 * math.pi)
+        for _ in range(steps):
+            angle += random.uniform(-0.5, 0.5)
+            x += math.cos(angle) * 1.3
+            y += math.sin(angle) * 0.6
+            ix, iy = int(round(x)), int(round(y))
+            if 0 <= iy < height and 0 <= ix < width:
+                cells.add((iy, ix))
+    return cells
 
 
 def play_intro():
@@ -87,54 +124,60 @@ def play_intro():
         return
 
     cols, _ = shutil.get_terminal_size(fallback=(80, 24))
-    width = max(20, min(cols - 10, 46))
+    width = max(28, min(cols - 8, 64))
     if width % 2:
         width -= 1
-    height = width // 3
+    height = max(12, width // 2)
 
-    mask = _build_shield_mask(width, height)
-    col_ranges = []
-    for c in range(width):
-        rows = [r for r in range(height) if mask[r][c]]
-        col_ranges.append((min(rows), max(rows)) if rows else None)
+    field = _build_lily_field(width, height)
+    tendrils = _build_tendrils(width, height)
+    reveal_tick = [[None] * width for _ in range(height)]
 
-    center_col = (width - 1) / 2
-    stagger = [int(abs(c - center_col) * 0.8) if col_ranges[c] else 0 for c in range(width)]
-    max_end = max((cr[1] for cr in col_ranges if cr), default=0)
-    total_frames = int(max(stagger) + max_end + 6)
+    tendril_frames = 32
+    growth_frames = 95
+    hold_frames = 22
+    delay = 0.060
 
-    settled = [[None] * width for _ in range(height)]
     reset = "\x1b[0m"
     hide_cursor, show_cursor = "\x1b[?25l", "\x1b[?25h"
+    block, glow, dim_red = "█", "░", "\x1b[38;2;70;15;15m"
 
     try:
         sys.stdout.write(hide_cursor)
+        total_frames = tendril_frames + growth_frames + hold_frames
         for tick in range(total_frames):
+            vein_frac = min(1.0, tick / tendril_frames)
+            p = min(1.0, max(0.0, (tick - tendril_frames) / growth_frames))
             lines = []
             for r in range(height):
                 row_chars = []
                 for c in range(width):
-                    cr = col_ranges[c]
-                    head_row = tick - stagger[c] - 5
-                    if cr and head_row == r and settled[r][c] is None:
-                        ch = random.choice(INTRO_CHARS)
-                        row_chars.append(f"\x1b[38;2;255;255;255m{ch}{reset}")
-                        continue
-                    if settled[r][c] is None and cr and r <= head_row and cr[0] <= r <= cr[1]:
-                        settled[r][c] = random.choice(INTRO_CHARS)
-                    cell = settled[r][c]
-                    row_chars.append(f"{_gradient_color(r, height)}{cell}{reset}" if cell else " ")
+                    t = field[r][c]
+                    if t <= p:
+                        if reveal_tick[r][c] is None:
+                            reveal_tick[r][c] = tick
+                        age = tick - reveal_tick[r][c]
+                        if age < 2:
+                            row_chars.append(f"\x1b[1m\x1b[38;2;255;230;230m{block}{reset}")
+                        else:
+                            row_chars.append(f"{_lily_color(t)}{block}{reset}")
+                    elif t <= p + 0.12:
+                        row_chars.append(f"{dim_red}{glow}{reset}")
+                    elif (r, c) in tendrils and random.random() < vein_frac:
+                        row_chars.append(f"\x1b[1m\x1b[38;2;90;10;15m{block}{reset}")
+                    else:
+                        row_chars.append(" ")
                 lines.append("".join(row_chars))
             sys.stdout.write("\x1b[H\x1b[J")
             sys.stdout.write("\n".join(lines) + "\n")
             sys.stdout.flush()
-            time.sleep(0.045)
+            time.sleep(delay)
 
         title = " SiteTest "
         pad = max(0, (width - len(title)) // 2)
-        sys.stdout.write(" " * pad + f"\x1b[1m\x1b[38;2;255;120;0m{title}{reset}\n")
+        sys.stdout.write(" " * pad + f"\x1b[1m\x1b[38;2;220;20;20m{title}{reset}\n")
         sys.stdout.flush()
-        time.sleep(0.9)
+        time.sleep(1.0)
         sys.stdout.write("\x1b[H\x1b[J")
     except KeyboardInterrupt:
         sys.stdout.write("\x1b[H\x1b[J")
