@@ -7,6 +7,16 @@ A tool for testing **your own** site:
 
 Works the same way on **Windows**, **macOS**, and **Linux** — it's a single pure-Python file, nothing to compile.
 
+## Screenshots
+
+| Intro | Menu |
+|---|---|
+| ![Intro animation](screenshots/intro.png) | ![Menu](screenshots/menu.png) |
+
+| Load test | WAF detection |
+|---|---|
+| ![Load test](screenshots/load-test.png) | ![WAF check](screenshots/waf-check.png) |
+
 > ⚠️ **Important.** Sending a large number of requests is, by nature, a denial-of-service style load, even when the goal is testing rather than harm. Only use this tool **against sites you own, or that you have explicit permission to test**. Before sending any traffic, the program always asks you to confirm you own the target.
 
 ---
